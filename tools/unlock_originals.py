@@ -13,6 +13,7 @@ eight books arrives in several radio packets and is reassembled here.
 
 Needs Python 3.11 or newer and bleak:  pip install bleak
 Usage: python unlock_originals.py [--ids 4,5,6] [--play 4] [--check] [--yes] [--selftest]
+       Without --ids it covers the original stories sold as extras: 4-12, 14 and 15.
 """
 import asyncio,datetime,struct,sys
 from pathlib import Path
@@ -180,10 +181,18 @@ async def main(wanted,check_only,assume_yes,play=0):
   log('Reconnecting...')
   await asyncio.sleep(2)
  raise RuntimeError('Teddy did not answer. Turn him off and on, press the Bluetooth button on his back, close any other app connected to him, then run again.')
+def teddy_on_usb():
+ # While he is on USB, Teddy shows a drive with his Books folder and his Bluetooth is off.
+ for i in range(26):
+  drive=Path(chr(65+i)+':/')
+  if (drive/'Books/Intro.bin').is_file() and (drive/'Books/Story01.bin').is_file():return drive
+ return None
+
 if __name__=='__main__':
  args=sys.argv[1:]
  if '--selftest' in args:selftest();sys.exit()
- wanted=[4,5,6,7,8,9,10]
+ # The original stories sold as extras: 4-12, 14 and 15. There is no story 13.
+ wanted=[4,5,6,7,8,9,10,11,12,14,15]
  play=0
  for i,a in enumerate(args):
   if a=='--ids':wanted=[int(x) for x in args[i+1].split(',')]
@@ -193,10 +202,15 @@ if __name__=='__main__':
  check_only,assume_yes='--check' in args,'--yes' in args
  try:
   if not check_only and not assume_yes:
-   print('1  Unplug Teddy from USB.')
-   print('2  Turn Teddy on, then press the Bluetooth button on his back. Wait for the flashing green light.')
-   print('3  Close any other app that is connected to Teddy.')
+   drive=teddy_on_usb()
+   if drive:print(f'Teddy is still plugged in by USB, as {drive}. Unplug him first: his Bluetooth is off while he is on USB.')
+   print('1  Turn Teddy on, then press the Bluetooth button on his back. Wait for the flashing green light.')
+   print('2  Close any other app that is connected to Teddy.')
    input('Press Enter to check Teddy\'s menu. ')
   asyncio.run(main(wanted,check_only,assume_yes,play))
  except KeyboardInterrupt:log('Cancelled.')
  except Exception as e:log('Stopped.',str(e) or repr(e));sys.exit(1)
+ finally:
+  # Started with a double-click, the window would close before the result can be read.
+  if not check_only and not assume_yes and sys.stdin is not None and sys.stdin.isatty():
+   input('Press Enter to close. ')
