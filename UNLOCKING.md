@@ -2,7 +2,7 @@
 
 For owners who bought the extra stories in 2017 and lost them when the official Teddy Ruxpin app was discontinued.
 
-The unlock codes were first published by the [Teddy-Ruxuments](https://github.com/pagonis76/Teddy-Ruxuments) project. This page explains why they work and walks through using them. It is written from tests on one bear on 26 December 2026. See [What is verified](#what-is-verified) for the limits of that testing.
+The unlock codes were first published by the [Teddy-Ruxuments](https://github.com/pagonis76/Teddy-Ruxuments) project. This page explains why they work and walks through using them. It is written from tests on one bear on 26 and 27 December 2026. See [What is verified](#what-is-verified) for the limits of that testing.
 
 ## How it works
 
@@ -22,8 +22,8 @@ Teddy's messages start with `AA`, then a length byte, a command byte, the data a
 | Step | Bytes to send | Teddy answers |
 | --- | --- | --- |
 | Enter app mode | `AA 02 0C 00 F2` | `AA 02 8C 00 72` |
-| Unlock a story | see the table below | |
-| Leave app mode | `AA 02 0D 00 F1` | |
+| Unlock a story | see the table below | `AA 04 91 00 N …`, naming the story |
+| Leave app mode | `AA 02 0D 00 F1` | `AA 02 8D 00 71` |
 | Read the list | `AA 02 01 00 FD` | `AA … 81 …`, see below |
 
 App mode is what lets Teddy accept an unlock. Always finish with **Leave app mode** so he is interactable again. If the connection drops before you send it, reconnect and send it.
@@ -42,18 +42,18 @@ The unlock code for story **N** is `AA 03 11 00 N` plus its checksum:
 | 8 | `AA 03 11 00 08 E4` | Teddy Ruxpin's Birthday |
 | 9 | `AA 03 11 00 09 E3` | Teddy Ruxpin's Christmas |
 | 10 | `AA 03 11 00 0A E2` | Teddy Ruxpin Lullabies |
-| 11 | `AA 03 11 00 0B E1` | |
-| 12 | `AA 03 11 00 0C E0` | |
-| 13 | `AA 03 11 00 0D DF` | |
-| 14 | `AA 03 11 00 0E DE` | |
-| 15 | `AA 03 11 00 0F DD` | |
+| 11 | `AA 03 11 00 0B E1` | Double Grubby |
+| 12 | `AA 03 11 00 0C E0` | The Story of the Faded Fobs |
+| 13 | `AA 03 11 00 0D DF` | None. No story 13 was released. |
+| 14 | `AA 03 11 00 0E DE` | Teddy Ruxpin's Summertime |
+| 15 | `AA 03 11 00 0F DD` | Grundo Springtime Singtime |
 | 16 | `AA 03 11 00 10 DC` | |
 | 17 | `AA 03 11 00 11 DB` | |
 | 18 | `AA 03 11 00 12 DA` | |
 | 19 | `AA 03 11 00 13 D9` | |
 | 20 | `AA 03 11 00 14 D8` | |
 
-Stories 11 to 15 were sold as downloads and are not on the bear unless their files were copied into the `Books` folder. Slots 16 to 20 are for stories of your own. In both cases the file has to be on the bear before the code does any good.
+Stories 11, 12, 14 and 15 were sold as downloads and are not on the bear unless their files were copied into the `Books` folder. Slots 16 to 20 are for stories of your own. In both cases the file has to be on the bear before the code does any good.
 
 ## How to do it with nRF Connect
 
@@ -86,36 +86,36 @@ pip install bleak
 python unlock_originals.py
 ```
 
-Turn Teddy on with the flashing green light, then follow the prompts. The script reads the list, shows which of stories 4 to 10 are locked, asks before changing anything, and unlocks one story per pass. After each one it reads the list again and confirms the story is there before going on. It reads split lists correctly, leaves app mode even if something goes wrong, and stops if Teddy is playing a story or if any earlier book disappears from the list.
+Turn Teddy on with the flashing green light, then follow the prompts. The script reads the list, shows which of the stories are locked, asks before changing anything, and unlocks one story per pass. After each one it reads the list again and confirms the story is there before going on. It reads split lists correctly, leaves app mode even if something goes wrong, and stops if Teddy is playing a story or if any earlier book disappears from the list. When it is finished it asks for a story number, so you can hear the result.
 
 | Option | Effect |
 | --- | --- |
 | `--check` | Read the list only. Change nothing. |
-| `--ids 5,6` | Choose the stories to unlock. The default is 4 to 10. |
+| `--ids 5,6` | Choose the stories to unlock. The default is 4 to 12, 14 and 15, the stories that were sold as extras. |
 | `--play 4` | Start that story at the end, so you can hear it work. |
 
 Each code is sent at most twice per story in one run. If a story is still locked after that, the script says so and stops. It was tested with bleak 3.1.0 on Windows 11.
 
 ## What is verified
 
-Tested on one bear, `TeddyRuxpin-61D1`, on 26 December 2026. Its firmware version is unknown.
+Tested on one bear, `TeddyRuxpin-61D1`, on 26 and 27 December 2026. Its firmware version is unknown.
 
 Verified on that bear:
 
-- Entering app mode is answered with `AA 02 8C 00 72`.
-- After unlock codes for stories 4 to 10 were sent, the list contained stories 4, 7 and 10. The codes work for the original stories.
-- A request to play story 4 was then accepted, with `AA 02 83 00 7B`.
+- Entering app mode is answered with `AA 02 8C 00 72`, and leaving it with `AA 02 8D 00 71`.
+- After unlock codes for stories 4 to 10 were sent in one burst, the list contained stories 4, 7 and 10. The codes work for the original stories.
 - Seven codes sent 0.8 seconds apart stored only the first, fourth and seventh.
-- A list of eleven stories is 26 bytes long and arrived as a 20-byte and a 6-byte message.
+- One code per app mode session, each confirmed in the list before the next: stories 11, 12, 14 and 15 were each stored on the first attempt, about six seconds apiece. The reply to the code for story 11 was `AA 04 91 00 0B 00 60`, and the same shape for 12, 14 and 15.
+- After that, the list read 1 to 12, 14, 15 and the five custom slots, nineteen stories. It was read again two minutes later with the same result.
+- A list of eleven stories is 26 bytes long and arrived as a 20-byte and a 6-byte message. The list of nineteen is 42 bytes and arrived as three messages.
+- A request to play story 4 was accepted, with `AA 02 83 00 7B`.
 
 Not confirmed when this was written:
 
-- Stories 5, 6, 8 and 9 on the same bear.
-- Sound from the speaker after the unlock. The play request was accepted, but nobody had yet confirmed hearing the story.
-- The script's one-at-a-time sequence on the real bear. Its list reading was run on the bear. The rest was rehearsed against a simulated bear only.
+- Sound from the speaker after the unlock. Play requests were accepted, but nobody had yet listened for each story one by one.
 - Any other bear or firmware version.
 
-Reported by the Teddy-Ruxuments project and not tested here: the codes for stories 11 to 20, and that a bear which stops playing downloaded stories needs the codes sent again.
+Reported by the Teddy-Ruxuments project and not tested here: that a bear which stops playing downloaded stories needs the codes sent again. The codes for 16 to 20 had been used on this bear before, for stories of its owner's own.
 
 If you try this, results from other bears are welcome in the issues of this repository. Please include the bear's name from Bluetooth, what the list showed before and after, and which steps worked.
 

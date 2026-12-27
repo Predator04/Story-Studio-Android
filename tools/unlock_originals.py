@@ -14,6 +14,7 @@ eight books arrives in several radio packets and is reassembled here.
 Needs Python 3.11 or newer and bleak:  pip install bleak
 Usage: python unlock_originals.py [--ids 4,5,6] [--play 4] [--check] [--yes] [--selftest]
        Without --ids it covers the original stories sold as extras: 4-12, 14 and 15.
+       When started without --check or --yes, it ends by offering to play a story.
 """
 import asyncio,datetime,struct,sys
 from pathlib import Path
@@ -24,7 +25,7 @@ MENU,ENTER,UNLOCK,LEAVE,PLAY=0x01,0x0C,0x11,0x0D,0x03
 LOG=Path('Unlock log.txt')
 class CheckLater(Exception):pass
 class NoMenu(Exception):pass
-sent,tries,seen=0,{},set()
+sent,tries,seen,settled=0,{},set(),False
 def log(*parts):
  line=datetime.datetime.now().isoformat(timespec='seconds')+' '+' '.join(map(str,parts))
  print(line,flush=True)
@@ -51,8 +52,8 @@ def selftest():
  for story in range(1,21):assert sum(frame(UNLOCK,0,story)[1:])%256==0 and frame(UNLOCK,0,story)[3:5]==bytes([0,story])
  assert menu_ids(bytes.fromhex('00 01 00 02 00 03 00 10 00 11 00 12 00 13 00 14'))==[1,2,3,16,17,18,19,20]
  print('Packet and menu checks passed')
-async def session(client,wanted,check_only,assume_yes,play=0):
- global sent
+async def session(client,wanted,check_only,assume_yes,play=0,listen=False):
+ global sent,settled
  q=asyncio.Queue();parts=[]
  def receive(_,v):
   nonlocal parts
@@ -88,13 +89,13 @@ async def session(client,wanted,check_only,assume_yes,play=0):
   await asyncio.sleep(seconds)
   while not q.empty():log('RX',q.get_nowait().hex(' ').upper())
  async def playing():
-  # Teddy announces each cue while a story runs. Never unlock during a story.
+  # Teddy announces a start (0x62), a resume (0x64) and each cue (0x61) while a story runs. Never unlock during a story.
   while not q.empty():q.get_nowait()
   await asyncio.sleep(10)
   heard=[]
   while not q.empty():heard.append(q.get_nowait())
   for m in heard:log('RX',m.hex(' ').upper())
-  return any(m[2]==0x61 for m in heard)
+  return any(m[2] in (0x61,0x62,0x64) for m in heard)
  async def menu():
   await write(MENU,0)
   data=await reply(MENU)
@@ -149,15 +150,25 @@ async def session(client,wanted,check_only,assume_yes,play=0):
    locked=pending(before)
   left=pending(before)
   log('Still locked:',left) if left else log('All requested stories are unlocked:',wanted)
- if play:
-  if play not in before:log('Story',play,'is not in the menu, so it was not started.')
+ async def start(story):
+  if story not in before:log('Story',story,'is not in the menu, so it was not started.')
   else:
    await pause()
-   await write(PLAY,0,play,0)
+   await write(PLAY,0,story,0)
    answer=await reply(PLAY)
-   log('Start story',play,'reply','none' if answer is None else answer.hex().upper(),'(00 accepted, FF declined). Listen to Teddy.')
+   log('Start story',story,'reply','none' if answer is None else answer.hex().upper(),'(00 accepted, FF declined). Listen to Teddy.')
+ if play:await start(play)
+ if listen:
+  # Started with a double-click, the owner types a story number to hear it before the window closes.
+  while True:
+   answer=(await asyncio.to_thread(input,'Type a story number to hear it on Teddy, or press Enter to finish. ')).strip()
+   if not answer:break
+   if not answer.isdigit() or not 1<=int(answer)<=20:log('Type a story number from 1 to 20.');continue
+   await start(int(answer))
+   await pause(2)
+  settled=True
  return before
-async def main(wanted,check_only,assume_yes,play=0):
+async def main(wanted,check_only,assume_yes,play=0,listen=False):
  devices=[]
  end=asyncio.get_running_loop().time()+45
  while asyncio.get_running_loop().time()<end:
@@ -171,7 +182,7 @@ async def main(wanted,check_only,assume_yes,play=0):
  # Reconnects are fine while unlocks keep being sent. Two silent attempts in a row end the run.
  for attempt in range(12):
   try:
-   async with BleakClient(devices[0],timeout=15) as client:return await session(client,wanted,check_only,assume_yes,play)
+   async with BleakClient(devices[0],timeout=15) as client:return await session(client,wanted,check_only,assume_yes,play,listen)
   except CheckLater as e:log(e)
   except (TimeoutError,BleakError) as e:
    log('Could not talk to Teddy:',repr(e))
@@ -200,17 +211,18 @@ if __name__=='__main__':
  if any(s<1 or s>20 for s in wanted) or len(set(wanted))!=len(wanted):sys.exit('Choose story numbers from 1 to 20.')
  if not 0<=play<=20:sys.exit('Choose a story to play from 1 to 20.')
  check_only,assume_yes='--check' in args,'--yes' in args
+ listen=not check_only and not assume_yes and sys.stdin is not None and sys.stdin.isatty()
  try:
   if not check_only and not assume_yes:
    drive=teddy_on_usb()
    if drive:print(f'Teddy is still plugged in by USB, as {drive}. Unplug him first: his Bluetooth is off while he is on USB.')
    print('1  Turn Teddy on, then press the Bluetooth button on his back. Wait for the flashing green light.')
-   print('2  Close any other app that is connected to Teddy.')
+   print('2  Close any other app that is connected to Teddy, and let any story he is telling finish.')
    input('Press Enter to check Teddy\'s menu. ')
-  asyncio.run(main(wanted,check_only,assume_yes,play))
+  asyncio.run(main(wanted,check_only,assume_yes,play,listen))
  except KeyboardInterrupt:log('Cancelled.')
  except Exception as e:log('Stopped.',str(e) or repr(e));sys.exit(1)
  finally:
   # Started with a double-click, the window would close before the result can be read.
-  if not check_only and not assume_yes and sys.stdin is not None and sys.stdin.isatty():
-   input('Press Enter to close. ')
+  # After the offer to play a story, the owner has already said to finish.
+  if listen and not settled:input('Press Enter to close. ')
