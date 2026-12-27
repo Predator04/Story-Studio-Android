@@ -14,6 +14,10 @@ Tap **Updates** on the bookshelf. If a newer version is available, tap **Downloa
 
 Only the APK is needed. The update.json file is for the updater. The automatically generated source archives in this downloads repository contain documentation only.
 
+### Unlocking original stories on the bear
+
+If Teddy no longer offers stories you bought in 2017, his unlock list has lost them. The story files are still on the bear. Sending each story's unlock code adds it back and touches nothing else. See [Unlocking original stories](UNLOCKING.md) for how it works, the codes for stories 1 to 20, and step-by-step instructions for nRF Connect on a phone or a PC.
+
 ### About
 
 Independent companion project. Find Teddy lists nearby Bluetooth LE advertisements with permission. It does not pair with the bear, transfer stories, or control its eyes or mouth. This app has no access to the original store or purchases.
